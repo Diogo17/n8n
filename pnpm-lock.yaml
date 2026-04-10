@@ -426,6 +426,9 @@ patchedDependencies:
   assert@2.1.0:
     hash: a73271b303dca8c10a0c9caf77d2083b52032b6a887227563bee3ce3dbf5e9d2
     path: patches/assert@2.1.0.patch
+  avsc@5.7.6:
+    hash: 5ee0900d3ef8080ae41471cbfebbc57d5fb6334a1a294ecce1186e9d9238baf3
+    path: patches/avsc@5.7.6.patch
   bull@4.16.4:
     hash: a4b6d56db16fe5870646929938466d6a5c668435fd1551bed6a93fffb597ba42
     path: patches/bull@4.16.4.patch
@@ -26696,7 +26699,7 @@ snapshots:
   '@kafkajs/confluent-schema-registry@3.8.0':
     dependencies:
       ajv: 8.18.0
-      avsc: 5.7.6
+      avsc: 5.7.6(patch_hash=5ee0900d3ef8080ae41471cbfebbc57d5fb6334a1a294ecce1186e9d9238baf3)
       mappersmith: 2.45.0
       protobufjs: 7.4.0
 
@@ -32867,7 +32870,7 @@ snapshots:
     dependencies:
       possible-typed-array-names: 1.1.0
 
-  avsc@5.7.6: {}
+  avsc@5.7.6(patch_hash=5ee0900d3ef8080ae41471cbfebbc57d5fb6334a1a294ecce1186e9d9238baf3): {}
 
   aws-ssl-profiles@1.1.2: {}
 
