@@ -424,8 +424,10 @@ export type GenericValue = string | object | number | boolean | undefined | null
 export type CloseFunction = () => Promise<void>;
 
 export interface IDataObject {
-	[key: string]: GenericValue | IDataObject | GenericValue[] | IDataObject[];
+	[key: string]: IDataObjectValue;
 }
+
+export type IDataObjectValue = GenericValue | IDataObject | GenericValue[] | IDataObject[];
 
 export type IExecuteResponsePromiseData = IDataObject | IN8nHttpFullResponse;
 
@@ -1237,7 +1239,7 @@ export interface IPollFunctions
 	__emit(
 		data: INodeExecutionData[][],
 		responsePromise?: IDeferredPromise<IExecuteResponsePromiseData>,
-		donePromise?: IDeferredPromise<IRun>,
+		donePromise?: IDeferredPromise<IRun | undefined>,
 	): void;
 	__emitError(error: Error, responsePromise?: IDeferredPromise<IExecuteResponsePromiseData>): void;
 	getNodeParameter(

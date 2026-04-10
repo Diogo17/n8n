@@ -1,6 +1,6 @@
-import type { NextFunction, Response } from 'express';
+import type { RequestHandler } from 'express';
 
-import type { ListQuery } from '@/requests';
+import { appendListQueryOptions } from '@/requests';
 import * as ResponseHelper from '@/response-helper';
 import { toError } from '@/utils';
 
@@ -8,14 +8,11 @@ import { CredentialsFilter } from './dtos/credentials.filter.dto';
 import { UserFilter } from './dtos/user.filter.dto';
 import { WorkflowFilter } from './dtos/workflow.filter.dto';
 
-export const filterListQueryMiddleware = async (
-	req: ListQuery.Request,
-	res: Response,
-	next: NextFunction,
-) => {
-	const { filter: rawFilter } = req.query;
+export const filterListQueryMiddleware: RequestHandler = async (req, res, next) => {
+	const listQueryReq = req;
+	const { filter: rawFilter } = listQueryReq.query;
 
-	if (!rawFilter) return next();
+	if (!rawFilter || typeof rawFilter !== 'string') return next();
 
 	let Filter;
 
@@ -34,7 +31,7 @@ export const filterListQueryMiddleware = async (
 
 		if (Object.keys(filter).length === 0) return next();
 
-		req.listQueryOptions = { ...req.listQueryOptions, filter };
+		appendListQueryOptions(listQueryReq, { filter });
 
 		next();
 	} catch (maybeError) {

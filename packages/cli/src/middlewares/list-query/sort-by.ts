@@ -3,21 +3,22 @@ import { validateSync } from 'class-validator';
 import type { RequestHandler } from 'express';
 import { UnexpectedError } from 'n8n-workflow';
 
-import type { ListQuery } from '@/requests';
+import { appendListQueryOptions } from '@/requests';
 import * as ResponseHelper from '@/response-helper';
 import { toError } from '@/utils';
 
 import { WorkflowSorting } from './dtos/workflow.sort-by.dto';
 
-export const sortByQueryMiddleware: RequestHandler = (req: ListQuery.Request, res, next) => {
-	const { sortBy } = req.query;
+export const sortByQueryMiddleware: RequestHandler = (req, res, next) => {
+	const listQueryReq = req;
+	const { sortBy } = listQueryReq.query;
 
-	if (!sortBy) return next();
+	if (!sortBy || typeof sortBy !== 'string') return next();
 
 	let SortBy;
 
 	try {
-		if (req.baseUrl.endsWith('workflows') || req.path.endsWith('workflows')) {
+		if (listQueryReq.baseUrl.endsWith('workflows') || listQueryReq.path.endsWith('workflows')) {
 			SortBy = WorkflowSorting;
 		} else {
 			return next();
@@ -30,7 +31,7 @@ export const sortByQueryMiddleware: RequestHandler = (req: ListQuery.Request, re
 			throw new UnexpectedError(validationError.constraints?.workflowSortBy ?? '');
 		}
 
-		req.listQueryOptions = { ...req.listQueryOptions, sortBy };
+		appendListQueryOptions(listQueryReq, { sortBy });
 
 		next();
 	} catch (maybeError) {

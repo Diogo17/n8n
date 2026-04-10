@@ -1,4 +1,4 @@
-import type { AuthenticatedRequest } from '@n8n/db';
+import type { Request } from 'express';
 
 /**
  * A single authentication strategy for the public API.
@@ -12,5 +12,5 @@ import type { AuthenticatedRequest } from '@n8n/db';
  *           (and req.tokenGrant if applicable) before returning.
  */
 export interface AuthStrategy {
-	authenticate(req: AuthenticatedRequest): Promise<boolean | null>;
+	authenticate(req: Request): Promise<boolean | null>;
 }

@@ -1,5 +1,4 @@
 import { Time } from '@n8n/constants';
-import type { AuthenticatedRequest } from '@n8n/db';
 import type { RateLimiterLimits, UserKeyedRateLimiterConfig } from '@n8n/decorators';
 import { BodyKeyedRateLimiterConfig } from '@n8n/decorators';
 import { Service } from '@n8n/di';
@@ -66,8 +65,8 @@ export class RateLimitService {
 		return expressRateLimit({
 			limit: config.limit ?? defaultLimits.limit,
 			windowMs: config.windowMs ?? defaultLimits.windowMs,
-			keyGenerator: (req: AuthenticatedRequest) => this.extractUserIdentifier(req),
-			skip: (req: AuthenticatedRequest) => {
+			keyGenerator: (req: Request) => this.extractUserIdentifier(req),
+			skip: (req: Request) => {
 				const identifier = this.extractUserIdentifier(req);
 				return identifier.startsWith('skip:');
 			},
@@ -92,7 +91,7 @@ export class RateLimitService {
 		return `body:${value}`;
 	}
 
-	private extractUserIdentifier(req: AuthenticatedRequest): string {
-		return `user:${req.user.id}`;
+	private extractUserIdentifier(req: Request): string {
+		return `user:${req.user?.id}`;
 	}
 }

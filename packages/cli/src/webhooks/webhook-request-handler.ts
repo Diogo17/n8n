@@ -25,6 +25,7 @@ import type {
 	WebhookOptionsRequest,
 	WebhookRequest,
 } from '@/webhooks/webhook.types';
+import { isWebhookOrWebhookOptionsRequest } from './webhook-helpers';
 
 const WEBHOOK_METHODS: IHttpRequestMethods[] = ['DELETE', 'GET', 'HEAD', 'PATCH', 'POST', 'PUT'];
 
@@ -231,10 +232,14 @@ class WebhookRequestHandler {
 	}
 }
 
-export function createWebhookHandlerFor(webhookManager: IWebhookManager) {
+export function createWebhookHandlerFor(webhookManager: IWebhookManager): express.RequestHandler {
 	const handler = new WebhookRequestHandler(webhookManager);
 
-	return async (req: WebhookRequest | WebhookOptionsRequest, res: express.Response) => {
+	return async (req, res) => {
+		if (!isWebhookOrWebhookOptionsRequest(req)) {
+			return;
+		}
+
 		const { params } = req;
 		if (Array.isArray(params.path)) {
 			params.path = params.path.join('/');
