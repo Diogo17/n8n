@@ -1,5 +1,3 @@
-import { readFileSync } from 'fs';
-import { jsonParse } from 'n8n-workflow';
 import { createRequire } from 'node:module';
 import { join } from 'path';
 
@@ -9,10 +7,12 @@ const nodeRequire = createRequire(__filename);
 
 let cachedVersion: string | undefined;
 
+type PackageJsonVersion = { version: string };
+
 function readN8nCliVersion(): string | null {
 	try {
-		const n8nPackageJsonPath = nodeRequire.resolve('n8n/package.json');
-		return jsonParse<{ version: string }>(readFileSync(n8nPackageJsonPath, 'utf8')).version;
+		const pkg = nodeRequire('n8n/package.json') as PackageJsonVersion;
+		return pkg.version;
 	} catch {
 		return null;
 	}
@@ -21,7 +21,8 @@ function readN8nCliVersion(): string | null {
 function readN8nCorePackageVersion(): string | null {
 	try {
 		const corePackageJsonPath = join(__dirname, '../../../../package.json');
-		return jsonParse<{ version: string }>(readFileSync(corePackageJsonPath, 'utf8')).version;
+		const pkg = nodeRequire(corePackageJsonPath) as PackageJsonVersion;
+		return pkg.version;
 	} catch {
 		return null;
 	}

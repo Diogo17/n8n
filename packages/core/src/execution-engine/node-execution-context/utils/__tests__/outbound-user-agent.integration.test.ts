@@ -1,7 +1,7 @@
 import nock from 'nock';
 
-import { httpRequest } from '../request-helper-functions';
 import { getDefaultN8nOutboundUserAgent } from '../outbound-user-agent';
+import { httpRequest } from '../request-helper-functions';
 
 /** Exercises the full httpRequest → axios path for the default User-Agent. */
 describe('Outbound User-Agent (httpRequest integration)', () => {
