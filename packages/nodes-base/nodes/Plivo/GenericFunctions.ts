@@ -25,9 +25,6 @@ export async function plivoApiRequest(
 	}>('plivoApi');
 
 	const options: IRequestOptions = {
-		headers: {
-			'user-agent': 'plivo-n8n',
-		},
 		method,
 		form: body,
 		qs,

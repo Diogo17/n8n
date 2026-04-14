@@ -27,7 +27,6 @@ export async function onfleetApiRequest(
 	const options: IRequestOptions = {
 		headers: {
 			'Content-Type': 'application/json',
-			'User-Agent': 'n8n-onfleet',
 		},
 		auth: {
 			user: credentials.apiKey as string,

@@ -131,7 +131,6 @@ export class Onfleet implements INodeType {
 				const options: IRequestOptions = {
 					headers: {
 						'Content-Type': 'application/json',
-						'User-Agent': 'n8n-onfleet',
 					},
 					auth: {
 						user: credentials.apiKey as string,

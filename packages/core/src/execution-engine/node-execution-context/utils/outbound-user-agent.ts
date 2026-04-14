@@ -1,50 +1,16 @@
-import { createRequire } from 'node:module';
-import { join } from 'path';
+import { join } from 'node:path';
 
 const N8N_PRODUCT_URL = 'https://n8n.io/';
 
-const nodeRequire = createRequire(__filename);
-
-let cachedVersion: string | undefined;
-
-type PackageJsonVersion = { version: string };
-
-function readN8nCliVersion(): string | null {
+function readN8nVersion(): string {
 	try {
-		const pkg = nodeRequire('n8n/package.json') as PackageJsonVersion;
+		// require self-caches, so repeated calls are cheap
+		// eslint-disable-next-line @typescript-eslint/no-require-imports
+		const pkg = require(join(__dirname, '../../../../package.json')) as { version: string };
 		return pkg.version;
 	} catch {
-		return null;
+		return '0.0.0';
 	}
-}
-
-function readN8nCorePackageVersion(): string | null {
-	try {
-		const corePackageJsonPath = join(__dirname, '../../../../package.json');
-		const pkg = nodeRequire(corePackageJsonPath) as PackageJsonVersion;
-		return pkg.version;
-	} catch {
-		return null;
-	}
-}
-
-/**
- * Resolves the running n8n version for outbound HTTP User-Agent strings.
- */
-export function resolveN8nVersionForUserAgent(): string {
-	if (process.env.N8N_VERSION) {
-		return process.env.N8N_VERSION;
-	}
-	if (cachedVersion !== undefined) {
-		return cachedVersion;
-	}
-	cachedVersion = readN8nCliVersion() ?? readN8nCorePackageVersion() ?? '0.0.0';
-	return cachedVersion;
-}
-
-/** @internal */
-export function resetN8nUserAgentVersionCacheForTests(): void {
-	cachedVersion = undefined;
 }
 
 /**
@@ -61,5 +27,5 @@ export function buildDefaultN8nOutboundUserAgent(version: string): string {
  * Default User-Agent for n8n outbound HTTP requests (e.g. native integration nodes).
  */
 export function getDefaultN8nOutboundUserAgent(): string {
-	return buildDefaultN8nOutboundUserAgent(resolveN8nVersionForUserAgent());
+	return buildDefaultN8nOutboundUserAgent(readN8nVersion());
 }
