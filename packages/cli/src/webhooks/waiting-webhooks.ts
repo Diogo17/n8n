@@ -21,6 +21,8 @@ import type {
 	WaitingWebhookRequest,
 } from './webhook.types';
 
+import { EventService } from '@/events/event.service';
+
 import { ConflictError } from '@/errors/response-errors/conflict.error';
 import { NotFoundError } from '@/errors/response-errors/not-found.error';
 import { getWorkflowActiveStatusFromWorkflowData } from '@/executions/execution.utils';
@@ -45,6 +47,7 @@ export class WaitingWebhooks implements IWebhookManager {
 		private readonly executionRepository: ExecutionRepository,
 		private readonly webhookService: WebhookService,
 		protected readonly instanceSettings: InstanceSettings,
+		private readonly eventService: EventService,
 	) {}
 
 	// TODO: implement `getWebhookMethods` for CORS support
@@ -250,6 +253,20 @@ export class WaitingWebhooks implements IWebhookManager {
 		});
 	}
 
+	protected shouldEmitResumedEvent(_req: WaitingWebhookRequest): boolean {
+		return true;
+	}
+
+	private emitExecutionResumedEvent(execution: IExecutionResponse, executionId: string) {
+		const resumeSource: 'webhook' | 'form' = this.includeForms ? 'form' : 'webhook';
+		this.eventService.emit('execution-resumed', {
+			executionId,
+			workflowId: execution.workflowData.id,
+			resumeSource,
+			responseAt: new Date(),
+		});
+	}
+
 	protected async getWebhookExecutionData({
 		execution,
 		req,
@@ -322,6 +339,10 @@ export class WaitingWebhooks implements IWebhookManager {
 			}
 
 			const runExecutionData = execution.data;
+
+			if (this.shouldEmitResumedEvent(req)) {
+				this.emitExecutionResumedEvent(execution, executionId);
+			}
 
 			return await new Promise((resolve, reject) => {
 				void WebhookHelpers.executeWebhook(

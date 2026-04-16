@@ -20,6 +20,7 @@ import type {
 	WorkflowExecuteMode,
 	IWorkflowExecutionDataProcess,
 } from 'n8n-workflow';
+import { WAIT_INDEFINITELY } from 'n8n-workflow';
 
 import { EventService } from '@/events/event.service';
 import { ExecutionPersistence } from '@/executions/execution-persistence';
@@ -155,7 +156,17 @@ function hookFunctionsWorkflowEvents(
 		});
 	});
 	hooks.addHandler('workflowExecuteAfter', function (runData) {
-		if (runData.status === 'waiting') return;
+		if (runData.status === 'waiting') {
+			const { executionId, workflowData: workflow } = this;
+			const isIndefinite = runData.waitTill?.getTime() === WAIT_INDEFINITELY.getTime();
+
+			eventService.emit('execution-waiting', {
+				executionId,
+				workflowId: workflow.id,
+				waitTill: isIndefinite ? null : (runData.waitTill ?? null),
+			});
+			return;
+		}
 
 		const { executionId, workflowData: workflow } = this;
 
