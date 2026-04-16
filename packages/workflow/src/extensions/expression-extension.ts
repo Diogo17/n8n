@@ -582,9 +582,11 @@ export function extendSyntax(bracketedExpression: string, forceExtend = false): 
 	const codeChunks = chunks
 		.filter((c) => c.type === 'code')
 		.map((c) => c.text.replace(/("|').*?("|')/, '').trim());
+	const hasNestedClosingBrackets = codeChunks.some((chunk) => chunk.includes('}}'));
 
 	if (
 		(!codeChunks.some(hasExpressionExtension) || hasNativeMethod(bracketedExpression)) &&
+		!hasNestedClosingBrackets &&
 		!forceExtend
 	) {
 		return bracketedExpression;

@@ -158,6 +158,30 @@ Program(Resolvable)
 
 Program(Resolvable)
 
+# Resolvable containing object literal with nested braces
+
+{{ {values:{}} }}
+
+==>
+
+Program(Resolvable)
+
+# Resolvable containing nested object literals
+
+{{ {values:{ nested: {} }} }}
+
+==>
+
+Program(Resolvable)
+
+# Resolvable containing regex literal followed by plaintext
+
+{{ /[/*]/.test(x) }} tail
+
+==>
+
+Program(Resolvable,Plaintext)
+
 # Resolvable containing double-brace-wrapped text with escaping
 
 {{ he {{ abc \}} llo }}

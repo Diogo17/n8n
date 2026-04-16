@@ -183,6 +183,13 @@ describe('Expression', () => {
 			expect(evaluate('={{Symbol(1).toString()}}')).toEqual(Symbol(1).toString());
 		});
 
+		it('should evaluate object literal expressions with nested braces', () => {
+			const expressionWithNestedBraces = evaluate('={{ {values:{}} }}');
+
+			expect(expressionWithNestedBraces).toEqual({ values: {} });
+			expect(expressionWithNestedBraces).toEqual(evaluate('={{ {values:{} } }}'));
+		});
+
 		it('should expose correct process properties in sandbox', () => {
 			expect(evaluate('={{process.version}}')).toMatch(/^v\d+\.\d+\.\d+/);
 			expect(evaluate('={{typeof process.pid}}')).toBe('number');
