@@ -20,7 +20,6 @@ import merge from 'lodash/merge';
 import { setActivePinia } from 'pinia';
 import { mock } from 'vitest-mock-extended';
 import { telemetry } from '@/app/plugins/telemetry';
-import { usePostHog } from './stores/posthog.store';
 
 const showMessage = vi.fn();
 const showToast = vi.fn();
@@ -48,7 +47,6 @@ describe('Init', () => {
 	let ssoStore: ReturnType<typeof mockedStore<typeof useSSOStore>>;
 	let rootStore: ReturnType<typeof mockedStore<typeof useRootStore>>;
 	let bannersStore: ReturnType<typeof mockedStore<typeof useBannersStore>>;
-	let posthogStore: ReturnType<typeof mockedStore<typeof usePostHog>>;
 
 	beforeEach(() => {
 		setActivePinia(
@@ -69,7 +67,6 @@ describe('Init', () => {
 		ssoStore = mockedStore(useSSOStore);
 		rootStore = mockedStore(useRootStore);
 		bannersStore = mockedStore(useBannersStore);
-		posthogStore = mockedStore(usePostHog);
 	});
 
 	describe('initializeCore()', () => {
@@ -122,14 +119,19 @@ describe('Init', () => {
 		it('should correctly identify the user for telemetry', async () => {
 			const telemetryIdentifySpy = vi.spyOn(telemetry, 'identify');
 			usersStore.registerLoginHook.mockImplementation(async (hook) => {
-				await hook(mock<CurrentUserResponse>({ id: 'userId' }));
+				await hook(mock<CurrentUserResponse>({ id: 'userId', role: 'global:member' }));
 			});
 			rootStore.instanceId = 'testInstanceId';
 			rootStore.versionCli = '1.102.0';
 
 			await initializeCore();
 
-			expect(telemetryIdentifySpy).toHaveBeenCalledWith('testInstanceId', 'userId', '1.102.0');
+			expect(telemetryIdentifySpy).toHaveBeenCalledWith({
+				instanceId: 'testInstanceId',
+				userId: 'userId',
+				versionCli: '1.102.0',
+				userRole: 'global:member',
+			});
 		});
 
 		it('should initialize ssoStore with settings SSO configuration', async () => {
@@ -138,14 +140,15 @@ describe('Init', () => {
 			const oidc = { loginEnabled: false, loginUrl: '', callbackUrl: '' };
 
 			settingsStore.userManagement.authenticationMethod = UserManagementAuthenticationMethod.Saml;
-			settingsStore.settings.sso = { saml, ldap, oidc };
+			settingsStore.settings.sso = { managedByEnv: false, saml, ldap, oidc };
 			settingsStore.isEnterpriseFeatureEnabled[EnterpriseEditionFeature.Saml] = true;
 
 			await initializeCore();
 
 			expect(ssoStore.initialize).toHaveBeenCalledWith({
 				authenticationMethod: UserManagementAuthenticationMethod.Saml,
-				config: { saml, ldap, oidc },
+				managedByEnv: false,
+				config: { managedByEnv: false, saml, ldap, oidc },
 				features: {
 					saml: true,
 					ldap: false,
@@ -285,6 +288,7 @@ describe('Init', () => {
 
 				cloudPlanStore.userIsTrialing = true;
 				cloudPlanStore.trialExpired = true;
+				cloudPlanStore.shouldShowBanner = true;
 
 				const cloudStoreSpy = vi.spyOn(cloudPlanStore, 'initialize').mockResolvedValueOnce();
 
@@ -301,6 +305,7 @@ describe('Init', () => {
 
 				cloudPlanStore.userIsTrialing = true;
 				cloudPlanStore.trialExpired = false;
+				cloudPlanStore.shouldShowBanner = true;
 
 				const cloudStoreSpy = vi.spyOn(cloudPlanStore, 'initialize').mockResolvedValueOnce();
 
@@ -308,42 +313,6 @@ describe('Init', () => {
 
 				expect(cloudStoreSpy).toHaveBeenCalled();
 				expect(bannersStore.pushBannerToStack).toHaveBeenCalledWith('TRIAL');
-			});
-
-			it('should push TRIAL banner if trial is active and has feature flag control', async () => {
-				settingsStore.settings.deployment.type = 'cloud';
-				usersStore.usersById = { '123': { id: '123', email: '' } as IUser };
-				usersStore.currentUserId = '123';
-
-				cloudPlanStore.userIsTrialing = true;
-				cloudPlanStore.trialExpired = false;
-
-				const posthogStoreSpy = vi.spyOn(posthogStore, 'getVariant').mockReturnValueOnce('control');
-				const cloudStoreSpy = vi.spyOn(cloudPlanStore, 'initialize').mockResolvedValueOnce();
-
-				await initializeAuthenticatedFeatures(false);
-
-				expect(posthogStoreSpy).toHaveBeenCalled();
-				expect(cloudStoreSpy).toHaveBeenCalled();
-				expect(bannersStore.pushBannerToStack).toHaveBeenCalledWith('TRIAL');
-			});
-
-			it('should not push TRIAL banner if trial is active and has feature flag variant', async () => {
-				settingsStore.settings.deployment.type = 'cloud';
-				usersStore.usersById = { '123': { id: '123', email: '' } as IUser };
-				usersStore.currentUserId = '123';
-
-				cloudPlanStore.userIsTrialing = true;
-				cloudPlanStore.trialExpired = false;
-
-				const posthogStoreSpy = vi.spyOn(posthogStore, 'getVariant').mockReturnValueOnce('variant');
-				const cloudStoreSpy = vi.spyOn(cloudPlanStore, 'initialize').mockResolvedValueOnce();
-
-				await initializeAuthenticatedFeatures(false);
-
-				expect(posthogStoreSpy).toHaveBeenCalled();
-				expect(cloudStoreSpy).toHaveBeenCalled();
-				expect(bannersStore.pushBannerToStack).not.toHaveBeenCalledWith('TRIAL');
 			});
 
 			it('should push EMAIL_CONFIRMATION banner if user cloud info is not confirmed', async () => {
