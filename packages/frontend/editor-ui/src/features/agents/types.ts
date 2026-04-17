@@ -1,30 +1,41 @@
-import type { JSONSchema7 } from 'json-schema';
+import type { BaseResource } from '@/Interface';
+import type { Agent, ToolDescriptor, CustomToolEntry } from './agent.types';
+
+export type { ToolDescriptor, CustomToolEntry };
+
+/**
+ * Agent resource type definition.
+ * This extends the ModuleResources interface to add Agent as a resource type.
+ */
+export type AgentResource = BaseResource &
+	Agent & {
+		resourceType: 'agent';
+	};
+
+// Extend the ModuleResources interface to include Agent
+declare module '@/Interface' {
+	interface ModuleResources {
+		agent: AgentResource;
+	}
+}
+
+// Frontend-local copies of AgentSchema types from @n8n/agents
 
 export interface AgentSchema {
-	model: {
-		provider: string | null;
-		name: string | null;
-		raw?: string;
-	};
+	model: { provider: string | null; name: string | null; raw?: string };
 	credential: string | null;
 	instructions: string | null;
 	description: string | null;
-
 	tools: ToolSchema[];
 	providerTools: ProviderToolSchema[];
 	memory: MemorySchema | null;
 	evaluations: EvalSchema[];
 	guardrails: GuardrailSchema[];
-
 	mcp: McpServerSchema[] | null;
 	telemetry: TelemetrySchema | null;
 	checkpoint: 'memory' | null;
-
 	config: {
-		structuredOutput: {
-			enabled: boolean;
-			schemaSource: string | null; // original Zod source string
-		};
+		structuredOutput: { enabled: boolean; schemaSource: string | null };
 		thinking: ThinkingSchema | null;
 		toolCallConcurrency: number | null;
 		requireToolApproval: boolean;
@@ -34,9 +45,8 @@ export interface AgentSchema {
 export interface ToolSchema {
 	name: string;
 	description: string;
-	type: 'custom' | 'workflow' | 'provider' | 'mcp';
 	editable: boolean;
-	// Source strings — original TypeScript for lossless code generation
+	metadata: Record<string, unknown> | null;
 	inputSchemaSource: string | null;
 	outputSchemaSource: string | null;
 	handlerSource: string | null;
@@ -46,10 +56,8 @@ export interface ToolSchema {
 	requireApproval: boolean;
 	needsApprovalFnSource: string | null;
 	providerOptions: Record<string, unknown> | null;
-	// Display fields — JSON Schema for UI rendering
-	inputSchema: JSONSchema7 | null;
-	outputSchema: JSONSchema7 | null;
-	// UI badge indicators
+	inputSchema: Record<string, unknown> | null;
+	outputSchema: Record<string, unknown> | null;
 	hasSuspend: boolean;
 	hasResume: boolean;
 	hasToMessage: boolean;
@@ -57,12 +65,11 @@ export interface ToolSchema {
 
 export interface ProviderToolSchema {
 	name: string;
-	source: string; // full expression source, e.g. "providerTools.anthropicWebSearch({ maxUses: 5 })"
+	source: string;
 }
 
 export interface MemorySchema {
-	source: string | null; // full Memory builder chain source for lossless regeneration
-	// Parsed fields for UI display/editing
+	source: string | null;
 	storage: 'memory' | 'custom';
 	lastMessages: number | null;
 	semanticRecall: {
@@ -72,7 +79,7 @@ export interface MemorySchema {
 	} | null;
 	workingMemory: {
 		type: 'structured' | 'freeform';
-		schema?: JSONSchema7;
+		schema?: Record<string, unknown>;
 		template?: string;
 	} | null;
 }
@@ -89,20 +96,20 @@ export interface EvalSchema {
 
 export interface GuardrailSchema {
 	name: string;
-	guardType: 'pii' | 'prompt-injection' | 'moderation' | 'custom';
-	strategy: 'block' | 'redact' | 'warn';
+	guardType: string;
+	strategy: string;
 	position: 'input' | 'output';
 	config: Record<string, unknown>;
-	source: string; // full guardrail source for lossless regeneration
+	source: string;
 }
 
 export interface McpServerSchema {
 	name: string;
-	configSource: string; // full McpServerConfig object source
+	configSource: string;
 }
 
 export interface TelemetrySchema {
-	source: string; // full Telemetry builder chain source
+	source: string;
 }
 
 export interface ThinkingSchema {
@@ -110,3 +117,5 @@ export interface ThinkingSchema {
 	budgetTokens?: number;
 	reasoningEffort?: string;
 }
+
+export type { NodeToolConfig, AgentJsonToolRef, AgentJsonConfig } from '@n8n/api-types';

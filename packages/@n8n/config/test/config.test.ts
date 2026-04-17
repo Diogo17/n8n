@@ -516,6 +516,9 @@ describe('GlobalConfig', () => {
 			personalSpacePublishingEnabled: true,
 			personalSpaceSharingEnabled: true,
 		},
+		agents: {
+			checkpointTtlSeconds: 345600,
+		},
 	} satisfies GlobalConfigShape;
 
 	it('should use all default values when no env variables are defined', () => {
