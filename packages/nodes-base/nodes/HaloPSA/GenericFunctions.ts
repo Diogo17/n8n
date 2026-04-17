@@ -73,7 +73,6 @@ export async function haloPSAApiRequest(
 		let options: IRequestOptions = {
 			headers: {
 				Authorization: `Bearer ${accessToken}`,
-				'User-Agent': 'https://n8n.io',
 				Connection: 'keep-alive',
 				Accept: '*/*',
 				'Accept-Encoding': 'gzip, deflate, br',

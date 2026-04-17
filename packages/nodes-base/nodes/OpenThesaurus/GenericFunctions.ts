@@ -21,9 +21,6 @@ export async function openThesaurusApiRequest(
 ): Promise<any> {
 	try {
 		let options = {
-			headers: {
-				'User-Agent': 'https://n8n.io',
-			},
 			method,
 			qs,
 			body,
