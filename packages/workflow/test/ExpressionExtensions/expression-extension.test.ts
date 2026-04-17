@@ -48,6 +48,38 @@ describe('Expression Parser', () => {
 			);
 		});
 
+		test('Expression containing object literals', () => {
+			expect(splitExpression('{{ {values:{}} }}')).toEqual([
+				{ type: 'text', text: '' },
+				{ type: 'code', text: ' {values:{}} ', hasClosingBrackets: true },
+			]);
+		});
+
+		test('Expression containing nested object literals', () => {
+			expect(splitExpression('{{ {values:{ nested: {} }} }}')).toEqual([
+				{ type: 'text', text: '' },
+				{ type: 'code', text: ' {values:{ nested: {} }} ', hasClosingBrackets: true },
+			]);
+		});
+
+		test('Multiple expression regression', () => {
+			expect(splitExpression('{{ 1 }} text {{ 2 }}')).toEqual([
+				{ type: 'text', text: '' },
+				{ type: 'code', text: ' 1 ', hasClosingBrackets: true },
+				{ type: 'text', text: ' text ' },
+				{ type: 'code', text: ' 2 ', hasClosingBrackets: true },
+			]);
+		});
+
+		test('Regex literals do not swallow following expressions', () => {
+			expect(splitExpression('{{ /[/*]/.test($json.s) }} and {{ $json.n }}')).toEqual([
+				{ type: 'text', text: '' },
+				{ type: 'code', text: ' /[/*]/.test($json.s) ', hasClosingBrackets: true },
+				{ type: 'text', text: ' and ' },
+				{ type: 'code', text: ' $json.n ', hasClosingBrackets: true },
+			]);
+		});
+
 		test('Unclosed expression', () => {
 			expect(splitExpression('{{ "test".toSnakeCase() }} you have ${{ (100).format()')).toEqual([
 				{ type: 'text', text: '' },
@@ -104,6 +136,12 @@ describe('Expression Parser', () => {
 	});
 
 	describe('Edge cases', () => {
+		test('Regex literals in mixed templates still evaluate', () => {
+			expect(
+				evaluate('={{ /[/*]/.test($json.s) }} and {{ $json.n }}', [{ s: '/*', n: 2 }]),
+			).toEqual('true and 2');
+		});
+
 		test("Nested member access with name of function inside a function doesn't result in function call", () => {
 			expect(evaluate('={{ Math.floor([1, 2, 3, 4].length + 10) }}')).toEqual(14);
 
