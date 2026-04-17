@@ -44,6 +44,23 @@ import {
 	CHAT_HITL_TOOL_NODE_TYPE,
 } from '../constants';
 
+vi.mock('@/app/stores/aiGateway.store', () => ({
+	useAiGatewayStore: vi.fn(() => ({
+		config: { value: null },
+		creditsRemaining: { value: undefined },
+		creditsQuota: { value: undefined },
+		usageEntries: { value: [] },
+		usageTotal: { value: 0 },
+		fetchError: { value: null },
+		fetchConfig: vi.fn(),
+		fetchCredits: vi.fn(),
+		fetchUsage: vi.fn(),
+		fetchMoreUsage: vi.fn(),
+		isNodeSupported: vi.fn(() => false),
+		isCredentialTypeSupported: vi.fn(() => false),
+	})),
+}));
+
 vi.mock('@/app/stores/workflows.store', () => {
 	const storeState: Partial<ReturnType<typeof useWorkflowsStore>> & {
 		activeExecutionId: string | null | undefined;
@@ -1203,6 +1220,7 @@ describe('useRunWorkflow({ router })', () => {
 
 			vi.mocked(workflowsStore).workflowObject = {
 				id: 'workflowId',
+				getChildNodes: vi.fn().mockReturnValue([]),
 			} as unknown as Workflow;
 			vi.mocked(workflowHelpers).getWorkflowDataToSave.mockResolvedValue({
 				id: 'workflowId',
