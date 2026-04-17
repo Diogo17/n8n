@@ -44,7 +44,11 @@ const deleteAction = z.object({
 const setupAction = z.object({
 	action: z
 		.literal('setup')
-		.describe('Open the workflow setup UI for credential and parameter configuration'),
+		.describe(
+			'Open the workflow setup UI for credential and parameter configuration. ' +
+				'When it returns deferred: true, the user chose to set up later — ' +
+				'do not retry with setup-credentials or other setup tools.',
+		),
 	workflowId: z.string().describe('ID of the workflow'),
 	projectId: z.string().optional().describe('Project ID to scope credential creation to'),
 });
@@ -52,7 +56,11 @@ const setupAction = z.object({
 const publishBaseAction = z.object({
 	action: z
 		.literal('publish')
-		.describe('Publish a workflow version to production (omit versionId for latest draft)'),
+		.describe(
+			'Publish a workflow version to production (omit versionId for latest draft). ' +
+				'Only call when the user explicitly asks to publish. Never publish automatically after a build, ' +
+				'except for sub-workflows in the compositional pattern that need to be referenced by a parent workflow.',
+		),
 	workflowId: z.string().describe('ID of the workflow'),
 	workflowName: z.string().optional().describe('Name of the workflow (for confirmation message)'),
 	versionId: z.string().optional().describe('Version ID'),

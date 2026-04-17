@@ -109,7 +109,10 @@ const setupAction = z.object({
 const testAction = z.object({
 	action: z
 		.literal('test')
-		.describe('Test whether a credential is valid and can connect to its service'),
+		.describe(
+			'Test whether a credential is valid and can connect to its service. ' +
+				'Call this before referencing credentials in workflows to verify they work.',
+		),
 	credentialId: credentialIdField,
 });
 

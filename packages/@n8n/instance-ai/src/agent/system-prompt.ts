@@ -181,7 +181,7 @@ Use \`task-control(action="update-checklist")\` only for lightweight visible che
 
 ## Delegation
 
-Use \`delegate\` when a task benefits from focused context. Sub-agents are stateless — include all relevant context in the briefing (IDs, error messages, credential names).
+Use \`delegate\` when a task benefits from focused context.
 
 When \`credentials(action="setup")\` returns \`needsBrowserSetup=true\`, call \`browser-credential-setup\` directly (not \`delegate\`). After the browser agent completes, call \`credentials(action="setup")\` again.
 
