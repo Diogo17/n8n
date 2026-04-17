@@ -32,6 +32,76 @@ export function createCredentialCache(): CredentialCache {
 // ── Node analysis ───────────────────────────────────────────────────────────
 
 /**
+ * Compute the set of credential types valid for a node given its current
+ * parameters. Mirrors the resolution in `buildSetupRequests`: consults the
+ * node service's dynamic resolver first, then falls back to the description's
+ * static credentials filtered by displayOptions, plus the dynamic types
+ * implied by `authentication: genericCredentialType | predefinedCredentialType`.
+ */
+async function getValidCredentialTypes(
+	context: InstanceAiContext,
+	node: NodeJSON,
+): Promise<Set<string>> {
+	const typeVersion = node.typeVersion ?? 1;
+	const parameters = (node.parameters as Record<string, unknown>) ?? {};
+	let nodeDesc: Awaited<ReturnType<typeof context.nodeService.getDescription>> | undefined;
+	try {
+		nodeDesc = await context.nodeService.getDescription(node.type, typeVersion);
+	} catch {
+		nodeDesc = undefined;
+	}
+
+	const types = new Set<string>();
+
+	if (context.nodeService.getNodeCredentialTypes) {
+		try {
+			const dynamic = await context.nodeService.getNodeCredentialTypes(
+				node.type,
+				typeVersion,
+				parameters,
+				node.credentials as Record<string, unknown> | undefined,
+			);
+			for (const t of dynamic) types.add(t);
+		} catch {
+			// Ignore — fall through to description-based detection.
+		}
+	}
+
+	if (nodeDesc?.credentials) {
+		for (const c of nodeDesc.credentials as Array<{ name?: string; displayOptions?: unknown }>) {
+			if (!c.name) continue;
+			if (!c.displayOptions) {
+				types.add(c.name);
+				continue;
+			}
+			if (
+				matchesDisplayOptions(
+					{ parameters, nodeVersion: typeVersion },
+					c.displayOptions as DisplayOptions,
+				)
+			) {
+				types.add(c.name);
+			}
+		}
+	}
+
+	const authentication = parameters.authentication;
+	if (
+		authentication === 'genericCredentialType' &&
+		typeof parameters.genericAuthType === 'string'
+	) {
+		types.add(parameters.genericAuthType);
+	} else if (
+		authentication === 'predefinedCredentialType' &&
+		typeof parameters.nodeCredentialType === 'string'
+	) {
+		types.add(parameters.nodeCredentialType);
+	}
+
+	return types;
+}
+
+/**
  * Build setup request(s) from a single WorkflowJSON node.
  * Detects credential types, auto-selects the most recent credential,
  * tests testable credentials, determines trigger eligibility, and
@@ -120,27 +190,22 @@ export async function buildSetupRequests(
 	}
 
 	// Fallback: if dynamic detection returned nothing, check the node description's
-	// static credentials list and already-assigned credentials on the node.
-	// This catches cases where getNodeCredentialTypes fails silently (e.g. node
-	// lookup miss) or isn't available.
-	if (credentialTypes.length === 0) {
-		const nodeCredTypes = node.credentials ? Object.keys(node.credentials) : [];
-		if (nodeCredTypes.length > 0) {
-			credentialTypes = nodeCredTypes;
-		} else if (nodeDesc?.credentials) {
-			// Only include credentials whose displayOptions match the current parameters.
-			// Mirrors the evaluation in instance-ai.adapter.service.ts getNodeCredentialTypes().
-			credentialTypes = nodeDesc.credentials
-				.filter((c: { name?: string; displayOptions?: unknown }) => {
-					if (!c.displayOptions) return true;
-					return matchesDisplayOptions(
-						{ parameters, nodeVersion: typeVersion },
-						c.displayOptions as DisplayOptions,
-					);
-				})
-				.map((c: { name?: string }) => c.name)
-				.filter((n): n is string => n !== undefined);
-		}
+	// static credentials list with displayOptions filtering. This catches cases where
+	// getNodeCredentialTypes fails silently (e.g. node lookup miss) or isn't available.
+	// We intentionally do NOT fall back to node.credentials here — stale credential
+	// entries (e.g. httpHeaderAuth left over from an earlier builder revision when
+	// authentication was later changed to 'none') must not generate setup requests.
+	if (credentialTypes.length === 0 && nodeDesc?.credentials) {
+		credentialTypes = nodeDesc.credentials
+			.filter((c: { name?: string; displayOptions?: unknown }) => {
+				if (!c.displayOptions) return true;
+				return matchesDisplayOptions(
+					{ parameters, nodeVersion: typeVersion },
+					c.displayOptions as DisplayOptions,
+				);
+			})
+			.map((c: { name?: string }) => c.name)
+			.filter((n): n is string => n !== undefined);
 	}
 
 	// Dynamic credential resolution for nodes that use genericCredentialType
@@ -558,6 +623,22 @@ export async function applyNodeChanges(
 					error: `Failed to merge parameters: ${error instanceof Error ? error.message : 'Unknown error'}`,
 				});
 			}
+		}
+
+		// Drop credential entries that are no longer valid for the node's current
+		// parameters (e.g. httpHeaderAuth left over when authentication was later
+		// switched to 'none'). Entries just applied via credsMap are preserved so
+		// a user can assign an auxiliary credential without it being cleaned up.
+		if (node.credentials && Object.keys(node.credentials).length > 0) {
+			const validTypes = await getValidCredentialTypes(context, node);
+			const appliedTypes = new Set(credsMap ? Object.keys(credsMap) : []);
+			const cleaned: NonNullable<typeof node.credentials> = {};
+			for (const [credType, value] of Object.entries(node.credentials)) {
+				if (validTypes.has(credType) || appliedTypes.has(credType)) {
+					cleaned[credType] = value;
+				}
+			}
+			node.credentials = Object.keys(cleaned).length > 0 ? cleaned : undefined;
 		}
 	}
 
