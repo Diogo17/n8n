@@ -169,6 +169,12 @@ export class ProxyServer {
 			strictBodyMatching?: boolean;
 			partialBodyMatching?: boolean;
 			sequential?: boolean;
+			/**
+			 * Add a fixed delay (in milliseconds) before each cached response is
+			 * returned. Useful for simulating real API latency in replay so the
+			 * frontend's state transitions don't collapse into a single Vue tick.
+			 */
+			responseDelayMs?: number;
 		} = {},
 	): Promise<void> {
 		try {
@@ -211,6 +217,18 @@ export class ProxyServer {
 
 					if (options.sequential) {
 						expectation.times = { remainingTimes: 1 };
+					}
+
+					if (options.responseDelayMs && options.responseDelayMs > 0) {
+						const response = expectation.httpResponse as
+							| { delay?: { timeUnit: string; value: number } }
+							| undefined;
+						if (response) {
+							response.delay = {
+								timeUnit: 'MILLISECONDS',
+								value: options.responseDelayMs,
+							};
+						}
 					}
 
 					expectations.push(expectation);
@@ -340,6 +358,7 @@ export class ProxyServer {
 
 			await fs.mkdir(targetDir, { recursive: true });
 			const seenRequests = new Set<string>();
+			const seenFilenames = new Set<string>();
 
 			for (const expectation of recordedExpectations) {
 				if (
@@ -413,7 +432,15 @@ export class ProxyServer {
 					.digest('hex')
 					.substring(0, 8);
 
-				const filename = `${Date.now()}-${hostName}-${method}-${expectation.httpRequest.path.replace(/[^a-zA-Z0-9]/g, '_')}-${hash}.json`;
+				let filename = `${Date.now()}-${hostName}-${method}-${expectation.httpRequest.path.replace(/[^a-zA-Z0-9]/g, '_')}-${hash}.json`;
+				// Avoid filename collisions when multiple requests share the same
+				// timestamp + hash (e.g. two orchestrator calls in the same ms).
+				let suffix = 1;
+				while (seenFilenames.has(filename)) {
+					filename = `${Date.now()}-${hostName}-${method}-${expectation.httpRequest.path.replace(/[^a-zA-Z0-9]/g, '_')}-${hash}-${suffix}.json`;
+					suffix++;
+				}
+				seenFilenames.add(filename);
 				processedExpectation.id = filename;
 				const filePath = join(targetDir, filename);
 

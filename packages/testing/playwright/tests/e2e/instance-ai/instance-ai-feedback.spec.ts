@@ -1,0 +1,28 @@
+import { test, expect, instanceAiTestConfig } from './fixtures';
+
+test.use(instanceAiTestConfig);
+
+test.describe(
+	'Instance AI feedback @capability:proxy',
+	{
+		annotation: [{ type: 'owner', description: 'Instance AI' }],
+	},
+	() => {
+		test('should show message rating after response', async ({ n8n }) => {
+			await n8n.navigate.toInstanceAi();
+
+			await n8n.instanceAi.sendMessage('What types of workflows can you help me build?');
+			await n8n.instanceAi.waitForResponseComplete();
+
+			// Rating controls should appear after the assistant responds
+			await expect(n8n.instanceAi.getMessageRating().first()).toBeVisible({ timeout: 10_000 });
+
+			// Click thumbs up
+			await n8n.instanceAi.getThumbsUpButton().first().click();
+
+			// Feedback success indicator should appear and rating buttons should be removed
+			await expect(n8n.instanceAi.getFeedbackSuccess().first()).toBeVisible({ timeout: 10_000 });
+			await expect(n8n.instanceAi.getMessageRating()).toHaveCount(0);
+		});
+	},
+);
