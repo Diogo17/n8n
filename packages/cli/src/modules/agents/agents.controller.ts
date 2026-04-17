@@ -15,6 +15,7 @@ import {
 	UpdateAgentConfigDto,
 	UpdateAgentDto,
 } from './agents.dto';
+import { AgentExecutionService } from './agent-execution.service';
 import { AgentsService } from './agents.service';
 import { AgentsBuilderService } from './builder/agents-builder.service';
 import { ChatIntegrationService } from './integrations/chat-integration.service';
@@ -67,6 +68,7 @@ export class AgentsController {
 		private readonly credentialsService: CredentialsService,
 		private readonly chatIntegrationService: ChatIntegrationService,
 		private readonly agentRepository: AgentRepository,
+		private readonly agentExecutionService: AgentExecutionService,
 	) {}
 
 	@Post('/')
@@ -130,6 +132,54 @@ export class AgentsController {
 	async getModelCatalog() {
 		const { fetchProviderCatalog } = await import('@n8n/agents');
 		return await fetchProviderCatalog();
+	}
+
+	@Get('/threads')
+	async listThreads(
+		req: AuthenticatedRequest<
+			{ projectId: string },
+			{},
+			{},
+			{ cursor?: string; limit?: string; agentId?: string }
+		>,
+	) {
+		const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 100);
+		return await this.agentExecutionService.getThreads(
+			req.params.projectId,
+			limit,
+			req.query.cursor,
+			req.query.agentId,
+		);
+	}
+
+	@Get('/threads/:threadId')
+	async getThread(
+		req: AuthenticatedRequest<
+			{ projectId: string; threadId: string },
+			{},
+			{},
+			{ agentId?: string }
+		>,
+	) {
+		const result = await this.agentExecutionService.getThreadDetail(
+			req.params.threadId,
+			req.params.projectId,
+			req.query.agentId,
+		);
+		if (!result) {
+			throw new NotFoundError(`Thread "${req.params.threadId}" not found`);
+		}
+		return result;
+	}
+
+	@Delete('/threads/:threadId')
+	async deleteThread(req: AuthenticatedRequest<{ projectId: string; threadId: string }>) {
+		const { projectId, threadId } = req.params;
+		const deleted = await this.agentExecutionService.deleteThread(projectId, threadId);
+		if (!deleted) {
+			throw new NotFoundError(`Thread "${threadId}" not found`);
+		}
+		return { success: true };
 	}
 
 	@Get('/:agentId')
@@ -236,6 +286,7 @@ export class AgentsController {
 				req.user.id,
 				projectId,
 				credentialProvider,
+				'chat',
 			)) {
 				this.sendStreamChunk(chunk, send);
 			}
@@ -433,6 +484,7 @@ export class AgentsController {
 			interface RequestWithRawBody {
 				rawBody?: Buffer;
 			}
+
 			const rawBody = (req as RequestWithRawBody).rawBody;
 			if (rawBody) {
 				requestBody = rawBody.toString('utf-8');

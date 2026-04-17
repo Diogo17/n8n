@@ -31,7 +31,9 @@ import { WorkflowRunner } from '@/workflow-runner';
 import { WorkflowFinderService } from '@/workflows/workflow-finder.service';
 
 import { AgentsCredentialProvider } from './adapters/agents-credential-provider';
+import { AgentExecutionService } from './agent-execution.service';
 import { Agent } from './entities/agent.entity';
+import { ExecutionRecorder } from './execution-recorder';
 import { N8NCheckpointStorage } from './integrations/n8n-checkpoint-storage';
 import { N8nMemory } from './integrations/n8n-memory';
 import { AgentJsonConfigSchema } from './json-config/agent-json-config';
@@ -69,7 +71,14 @@ export class AgentsService {
 		{ agent: agents.Agent; agentId: string; userId?: string }
 	>(30 * Time.minutes.toMilliseconds);
 
-	/** Cache key for draft/builder executions. */
+	/**
+	 * Stash of user messages for suspended tool calls.
+	 * When executeForChat suspends, we store the original message here so
+	 * resumeForChat can record it against the execution.
+	 */
+	private readonly pendingUserMessages = new Map<string, string>();
+
+	/** Cache key for draft/builder executions. Includes user so different users get isolated runtimes. */
 	private runtimeKey(agentId: string, userId?: string): string {
 		return userId ? `${agentId}:${userId}` : agentId;
 	}
@@ -112,6 +121,7 @@ export class AgentsService {
 		private readonly secureRuntime: AgentSecureRuntime,
 		private readonly ephemeralNodeExecutor: EphemeralNodeExecutor,
 		private readonly n8nMemory: N8nMemory,
+		private readonly agentExecutionService: AgentExecutionService,
 		private readonly agentPublishedVersionRepository: AgentPublishedVersionRepository,
 	) {}
 
@@ -383,6 +393,9 @@ export class AgentsService {
 		runId: string,
 		toolCallId: string,
 		resumeData: unknown,
+		threadId?: string,
+		userId?: string,
+		projectId?: string,
 	): AsyncGenerator<StreamChunk> {
 		const runtime = this.findRuntimeForAgent(agentId);
 		if (!runtime) {
@@ -400,6 +413,8 @@ export class AgentsService {
 			throw new UserError(`Checkpoint ${runId} not found and cannot be resumed`);
 		}
 
+		const recorder = new ExecutionRecorder();
+
 		const resultStream = await agentInstance.resume('stream', resumeData, {
 			runId,
 			toolCallId,
@@ -410,10 +425,38 @@ export class AgentsService {
 			while (true) {
 				const { done, value } = await reader.read();
 				if (done) break;
+				recorder.record(value);
 				yield value;
 			}
 		} finally {
 			reader.releaseLock();
+		}
+
+		// Always record resumed executions — even if they suspend again (chained HITL).
+		// Don't repeat the original user message — the pre-suspension execution already has it.
+		if (threadId && userId && projectId) {
+			if (!recorder.suspended) {
+				this.pendingUserMessages.delete(agentId);
+			}
+			const messageRecord = recorder.getMessageRecord();
+			void this.agentExecutionService
+				.recordMessage({
+					threadId,
+					agentId,
+					agentName: agentInstance.name,
+					projectId,
+					userId,
+					userMessage: '',
+					record: messageRecord,
+					hitlStatus: 'resumed',
+				})
+				.catch((error) => {
+					this.logger.warn('Failed to record resumed agent execution', {
+						agentId,
+						threadId,
+						error: error instanceof Error ? error.message : String(error),
+					});
+				});
 		}
 	}
 
@@ -431,6 +474,7 @@ export class AgentsService {
 		userId: string,
 		projectId: string,
 		credentialProvider: CredentialProvider,
+		source?: string,
 	): AsyncGenerator<StreamChunk> {
 		const key = this.runtimeKey(agentId, userId);
 		let runtime = this.runtimes.get(key);
@@ -452,7 +496,15 @@ export class AgentsService {
 			if (!runtime) throw new Error(`Agent ${agentId} failed to reconstruct`);
 		}
 
-		yield* this.streamChatResponse(runtime.agent, agentId, message, threadId, userId);
+		yield* this.streamChatResponse(
+			runtime.agent,
+			agentId,
+			message,
+			threadId,
+			userId,
+			projectId,
+			source,
+		);
 	}
 
 	/**
@@ -468,6 +520,7 @@ export class AgentsService {
 		userId: string,
 		projectId: string,
 		credentialProvider: CredentialProvider,
+		source?: string,
 	): AsyncGenerator<StreamChunk> {
 		const agentEntity = await this.agentRepository.findByIdAndProjectId(agentId, projectId);
 		if (!agentEntity) throw new NotFoundError(`Agent ${agentId} not found`);
@@ -486,12 +539,22 @@ export class AgentsService {
 			userId,
 		);
 
-		yield* this.streamChatResponse(agentInstance, agentId, message, threadId, userId);
+		yield* this.streamChatResponse(
+			agentInstance,
+			agentId,
+			message,
+			threadId,
+			userId,
+			projectId,
+			source,
+		);
 	}
 
 	/**
-	 * Read from an agent's streaming response and yield each chunk.
-	 * Logs `tool-call-suspended` chunks so we can observe human-in-the-loop pauses.
+	 * Read from an agent's streaming response, record it, and yield each chunk.
+	 * Logs `tool-call-suspended` chunks so we can observe human-in-the-loop pauses,
+	 * and persists the full message record via `AgentExecutionService` so chat
+	 * history shows up in the executions view.
 	 */
 	private async *streamChatResponse(
 		agentInstance: agents.Agent,
@@ -499,7 +562,11 @@ export class AgentsService {
 		message: string,
 		threadId: string,
 		userId: string,
+		projectId: string,
+		source?: string,
 	): AsyncGenerator<StreamChunk> {
+		const recorder = new ExecutionRecorder();
+
 		const resultStream = await agentInstance.stream(message, {
 			persistence: { threadId, resourceId: userId },
 		});
@@ -509,6 +576,7 @@ export class AgentsService {
 			while (true) {
 				const { done, value } = await reader.read();
 				if (done) break;
+				recorder.record(value);
 				if (value.type === 'tool-call-suspended') {
 					this.logger.info('Chat: tool-call-suspended chunk received', {
 						agentId,
@@ -521,6 +589,33 @@ export class AgentsService {
 		} finally {
 			reader.releaseLock();
 		}
+
+		// Always record — even if suspended, the pre-suspension response text
+		// and tool calls are valuable. Usage/model will be null for suspended runs.
+		if (recorder.suspended) {
+			this.pendingUserMessages.set(agentId, message);
+		}
+
+		const messageRecord = recorder.getMessageRecord();
+		void this.agentExecutionService
+			.recordMessage({
+				threadId,
+				agentId,
+				agentName: agentInstance.name,
+				projectId,
+				userId,
+				userMessage: message,
+				record: messageRecord,
+				hitlStatus: recorder.suspended ? 'suspended' : undefined,
+				source,
+			})
+			.catch((error) => {
+				this.logger.warn('Failed to record agent execution', {
+					agentId,
+					threadId,
+					error: error instanceof Error ? error.message : String(error),
+				});
+			});
 	}
 
 	/**

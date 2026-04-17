@@ -13,8 +13,9 @@ import { MODAL_CONFIRM, MODAL_CANCEL, DEBOUNCE_TIME, getDebounceTime } from '@/a
 import { deepCopy } from 'n8n-workflow';
 import { getAgent, updateAgent, deleteAgent, publishAgent } from '../composables/useAgentApi';
 import type { AgentResource, AgentJsonConfig } from '../types';
-import { PROJECT_AGENTS } from '../constants';
+import { PROJECT_AGENTS, AGENT_SESSION_DETAIL_VIEW } from '../constants';
 import { useAgentConfig } from '../composables/useAgentConfig';
+import { useAgentSessionsStore } from '../agentSessions.store';
 import { agentsEventBus } from '../agents.eventBus';
 import AgentBuilderProgress from '../components/AgentBuilderProgress.vue';
 import AgentChatPanel from '../components/AgentChatPanel.vue';
@@ -28,6 +29,7 @@ const rootStore = useRootStore();
 const projectsStore = useProjectsStore();
 const telemetry = useTelemetry();
 const message = useMessage();
+const sessionsStore = useAgentSessionsStore();
 const { showError } = useToast();
 
 const projectId = computed(
@@ -209,6 +211,13 @@ async function onHeaderAction(action: string) {
 	}
 }
 
+function openSession(threadId: string) {
+	void router.push({
+		name: AGENT_SESSION_DETAIL_VIEW,
+		params: { projectId: projectId.value, agentId: agentId.value, threadId },
+	});
+}
+
 function onPublished(updated: AgentResource) {
 	agent.value = updated;
 }
@@ -260,6 +269,7 @@ onBeforeRouteLeave(async (_to, _from, next) => {
 	// MODAL_CLOSE (X / Escape) → don't call next(), stay on page
 });
 
+
 async function initialize() {
 	agent.value = null;
 	mode.value = 'home';
@@ -272,6 +282,7 @@ async function initialize() {
 
 	await fetchAgent();
 	await fetchConfig(projectId.value, agentId.value);
+	void sessionsStore.fetchThreads(projectId.value, agentId.value);
 
 	const prompt = route.query.prompt as string | undefined;
 	if (prompt) {
@@ -328,11 +339,13 @@ watch(agentId, initialize, { immediate: true });
 						:agent-icon="agentIcon"
 						:project-id="projectId"
 						:agent-id="agentId"
+						:sessions="sessionsStore.threads"
 						:show-recent="isBuilt"
 						@send-message="startChat"
 						@update:name="updateName"
 						@update:description="updateDescription"
 						@update:icon="agentIcon = $event"
+						@select-session="openSession"
 					/>
 					<AgentBuilderProgress
 						v-else-if="mode === 'building'"

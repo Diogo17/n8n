@@ -17,6 +17,7 @@ interface AgentExecutor {
 		userId: string,
 		projectId: string,
 		credentialProvider: CredentialProvider,
+		source?: string,
 	): AsyncGenerator<StreamChunk>;
 
 	executeForChatPublished(
@@ -26,6 +27,7 @@ interface AgentExecutor {
 		userId: string,
 		projectId: string,
 		credentialProvider: CredentialProvider,
+		source?: string,
 	): AsyncGenerator<StreamChunk>;
 
 	resumeForChat(
@@ -33,6 +35,9 @@ interface AgentExecutor {
 		runId: string,
 		toolCallId: string,
 		resumeData: unknown,
+		threadId?: string,
+		userId?: string,
+		projectId?: string,
 	): AsyncGenerator<StreamChunk>;
 }
 
@@ -103,6 +108,7 @@ export class AgentChatBridge {
 		private readonly logger: Logger,
 		private readonly n8nUserId: string,
 		private readonly n8nProjectId: string,
+		private readonly platform: string = 'chat',
 	) {
 		this.registerHandlers();
 	}
@@ -120,6 +126,7 @@ export class AgentChatBridge {
 		logger: Logger,
 		n8nUserId: string,
 		n8nProjectId: string,
+		platform?: string,
 	): AgentChatBridge {
 		return new AgentChatBridge(
 			bot as ChatBot,
@@ -130,6 +137,7 @@ export class AgentChatBridge {
 			logger,
 			n8nUserId,
 			n8nProjectId,
+			platform,
 		);
 	}
 
@@ -182,6 +190,7 @@ export class AgentChatBridge {
 			this.n8nUserId,
 			this.n8nProjectId,
 			this.credentialProvider,
+			this.platform,
 		);
 
 		await this.consumeStream(stream, thread);
@@ -573,7 +582,15 @@ export class AgentChatBridge {
 			}
 
 			// Resume the agent and stream the response
-			const stream = this.agentService.resumeForChat(this.agentId, runId, toolCallId, resumeData);
+			const stream = this.agentService.resumeForChat(
+				this.agentId,
+				runId,
+				toolCallId,
+				resumeData,
+				thread.id,
+				this.n8nUserId,
+				this.n8nProjectId,
+			);
 			await this.consumeStream(stream, thread);
 		} finally {
 			this.activeResumedRuns.delete(runId);
