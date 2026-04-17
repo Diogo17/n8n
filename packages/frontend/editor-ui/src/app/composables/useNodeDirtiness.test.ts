@@ -197,7 +197,11 @@ describe(useNodeDirtiness, () => {
 		it('should not update dirtiness when the notes field is updated', () => {
 			setupTestWorkflow('a🚨✅ -> b✅ -> c✅');
 
-			workflowState.setNodeValue({ key: 'notes', name: 'b', value: 'test' });
+			useWorkflowDocumentStore(createWorkflowDocumentId(workflowsStore.workflowId)).setNodeValue({
+				key: 'notes',
+				name: 'b',
+				value: 'test',
+			});
 
 			expect(useNodeDirtiness().dirtinessByName.value).toEqual({});
 		});
@@ -460,8 +464,11 @@ describe(useNodeDirtiness, () => {
 
 		const workflow = createTestWorkflow({ nodes: Object.values(nodes), connections });
 
-		workflowsStore.setNodes(workflow.nodes);
-		workflowsStore.setConnections(workflow.connections);
+		workflowsStore.workflow.nodes = workflow.nodes;
+		workflowsStore.workflow.connections = workflow.connections;
+		for (const node of workflow.nodes) {
+			workflowsStore.nodeMetadata[node.name] = { pristine: true };
+		}
 
 		const workflowDocumentStore = useWorkflowDocumentStore(
 			createWorkflowDocumentId(workflowsStore.workflow.id),
