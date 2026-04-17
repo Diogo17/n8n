@@ -39,9 +39,39 @@ interface SuspendPayload {
  */
 export class ComponentMapper {
 	/**
-	 * Convert a suspend payload to a Chat SDK Card.
-	 * Encodes `runId:toolCallId` in button IDs for the resume flow.
+	 * Normalize components for platforms that don't support certain types.
+	 * Converts select/radio_select → individual buttons, image → text link.
 	 */
+	private normalizeForPlatform(
+		components: SuspendComponent[],
+		platform?: string,
+	): SuspendComponent[] {
+		// Slack supports everything — no normalization needed
+		if (!platform || platform === 'slack') return components;
+
+		const normalized: SuspendComponent[] = [];
+		for (const c of components) {
+			switch (c.type) {
+				case 'select':
+				case 'radio_select':
+					// Convert select options to individual buttons
+					for (const opt of c.options ?? []) {
+						normalized.push({ type: 'button', label: opt.label, value: opt.value });
+					}
+					break;
+				case 'image':
+					// Convert image to a section with a markdown link
+					if (c.url) {
+						normalized.push({ type: 'section', text: `[${c.altText ?? 'Image'}](${c.url})` });
+					}
+					break;
+				default:
+					normalized.push(c);
+			}
+		}
+		return normalized;
+	}
+
 	/**
 	 * Convert a suspend payload to a Chat SDK Card.
 	 *
@@ -51,12 +81,15 @@ export class ComponentMapper {
 	 *
 	 * @param resumeSchema - JSON Schema from the tool's `.resume()` definition.
 	 *   Used to wrap raw button values into the expected shape.
+	 * @param platform - Integration type (e.g. 'slack', 'telegram') for component normalization.
 	 */
 	async toCard(
 		payload: SuspendPayload,
 		runId: string,
 		toolCallId: string,
 		resumeSchema?: unknown,
+		shortenCallback?: (actionId: string, value: string) => Promise<{ id: string; value: string }>,
+		platform?: string,
 	): Promise<unknown> {
 		const {
 			Card,
@@ -72,27 +105,36 @@ export class ComponentMapper {
 			Field,
 		} = await loadChatSdk();
 
+		// Normalize unsupported components for the target platform
+		const components = this.normalizeForPlatform(payload.components, platform);
+
 		const children: unknown[] = [];
 		const buttons: unknown[] = [];
 		let buttonIndex = 0;
 
 		// Helper to create a resume button with the value wrapped as a full
 		// resume payload matching the tool's schema.
-		const makeButton = (label: string, rawValue: string, style?: string) => {
+		const makeButton = async (label: string, rawValue: string, style?: string) => {
 			const resumePayload = this.wrapValueForSchema(rawValue, resumeSchema);
-			return Button({
-				id: `resume:${runId}:${toolCallId}:${buttonIndex++}`,
-				label,
-				style: style === 'danger' ? 'danger' : 'primary',
-				value: JSON.stringify(resumePayload),
-			});
+			let id = `resume:${runId}:${toolCallId}:${buttonIndex++}`;
+			let value = JSON.stringify(resumePayload);
+
+			// For platforms with short callback limits (e.g. Telegram 64 bytes),
+			// replace the full ID/value with a short lookup key.
+			if (shortenCallback) {
+				const shortened = await shortenCallback(id, value);
+				id = shortened.id;
+				value = shortened.value;
+			}
+
+			return Button({ id, label, style: style === 'danger' ? 'danger' : 'primary', value });
 		};
 
-		for (const component of payload.components) {
+		for (const component of components) {
 			switch (component.type) {
 				case 'button':
 					buttons.push(
-						makeButton(component.label ?? 'Action', component.value ?? '', component.style),
+						await makeButton(component.label ?? 'Action', component.value ?? '', component.style),
 					);
 					break;
 
@@ -106,7 +148,11 @@ export class ComponentMapper {
 					if (component.button) {
 						children.push(
 							Actions([
-								makeButton(component.button.label, component.button.value, component.button.style),
+								await makeButton(
+									component.button.label,
+									component.button.value,
+									component.button.style,
+								),
 							] as never),
 						);
 					}
