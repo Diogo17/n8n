@@ -167,7 +167,7 @@ export function useSetupActions(deps: {
 		isApplying.value = true;
 		applyError.value = null;
 
-		const postSuccess = await deps.store.confirmAction(
+		const postResult = await deps.store.confirmAction(
 			deps.requestId.value,
 			true,
 			undefined,
@@ -182,9 +182,19 @@ export function useSetupActions(deps: {
 			},
 		);
 
-		if (!postSuccess) {
+		if (!postResult) {
 			isApplying.value = false;
 			applyError.value = 'Failed to send confirmation. Try again.';
+			return;
+		}
+
+		// The run was already cancelled/expired (404) —
+		// don't wait for a tool result that will never arrive.
+		if (postResult === 'expired') {
+			isApplying.value = false;
+			isSubmitted.value = true;
+			isDeferred.value = true;
+			deps.store.resolveConfirmation(deps.requestId.value, 'deferred');
 			return;
 		}
 
@@ -214,7 +224,7 @@ export function useSetupActions(deps: {
 
 		applyError.value = null;
 
-		const postSuccess = await deps.store.confirmAction(
+		const postResult = await deps.store.confirmAction(
 			deps.requestId.value,
 			true,
 			undefined,
@@ -230,8 +240,16 @@ export function useSetupActions(deps: {
 			},
 		);
 
-		if (!postSuccess) {
+		if (!postResult) {
 			applyError.value = 'Failed to send trigger test request. Try again.';
+			return;
+		}
+
+		// The run was already cancelled/expired (404) — don't wait for a tool result.
+		if (postResult === 'expired') {
+			isSubmitted.value = true;
+			isDeferred.value = true;
+			deps.store.resolveConfirmation(deps.requestId.value, 'deferred');
 			return;
 		}
 

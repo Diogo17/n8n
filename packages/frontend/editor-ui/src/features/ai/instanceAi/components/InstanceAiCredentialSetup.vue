@@ -279,8 +279,12 @@ async function handleContinue() {
 
 	isSubmitted.value = true;
 
-	const success = await store.confirmAction(props.requestId, true, undefined, credentials);
-	if (success) {
+	const result = await store.confirmAction(props.requestId, true, undefined, credentials);
+	if (result === 'expired') {
+		// Run was swept/cancelled — show deferred state instead of approved
+		isDeferred.value = true;
+		store.resolveConfirmation(props.requestId, 'deferred');
+	} else if (result) {
 		store.resolveConfirmation(props.requestId, 'approved');
 	} else {
 		isSubmitted.value = false;
