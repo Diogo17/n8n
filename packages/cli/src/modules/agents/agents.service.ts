@@ -36,8 +36,9 @@ import type {
 	AgentJsonMemoryConfig,
 	AgentJsonToolConfig,
 } from './json-config/agent-json-config';
-import { AgentJsonConfigSchema } from './json-config/agent-json-config';
+import { AgentJsonConfigSchema, isNodeToolsEnabled } from './json-config/agent-json-config';
 import { AgentSecureRuntime } from './runtime/agent-secure-runtime';
+import { AgentsToolsService } from './agents-tools.service';
 import { AgentsCredentialProvider } from './adapters/agents-credential-provider';
 import { Agent } from './entities/agent.entity';
 import {
@@ -56,6 +57,21 @@ export interface ExecuteAgentData {
 	usage: { promptTokens: number; completionTokens: number; totalTokens: number } | null;
 	toolCalls: Array<{ toolName: string; input: unknown; result: unknown }>;
 	finishReason: string;
+}
+
+/**
+ * Attach the node-catalog tool bundle to an agent runtime when the agent's
+ * config allows it. Extracted so the gate can be unit-tested in isolation.
+ */
+export function attachNodeToolsIfEnabled(
+	agent: agents.Agent,
+	agentsToolsService: AgentsToolsService,
+	projectId: string,
+	credentialProvider: CredentialProvider,
+	enabled: boolean,
+): void {
+	if (!enabled) return;
+	agent.tool(agentsToolsService.getRuntimeTools(credentialProvider, projectId));
 }
 
 @Service()
@@ -112,6 +128,7 @@ export class AgentsService {
 		private readonly n8nCheckpointStorage: N8NCheckpointStorage,
 		private readonly secureRuntime: AgentSecureRuntime,
 		private readonly ephemeralNodeExecutor: EphemeralNodeExecutor,
+		private readonly agentsToolsService: AgentsToolsService,
 		private readonly n8nMemory: N8nMemory,
 		private readonly agentPublishedVersionRepository: AgentPublishedVersionRepository,
 	) {}
@@ -351,12 +368,12 @@ export class AgentsService {
 	}
 
 	/**
-	 * Inject platform-level tools and storage into an agent instance.
-	 * Workflow and node tools are resolved earlier via `makeToolResolver()` inside
-	 * `fromSchema()`, so this method only handles host-side singletons.
+	 * Inject host-side singletons into an agent instance: the rich_interaction UI tool
+	 * and the n8n checkpoint storage. Workflow and node tools are resolved earlier via
+	 * `makeToolResolver()` inside `fromSchema()`; node-catalog tools are attached by
+	 * {@link attachNodeToolsIfEnabled}.
 	 */
-	private async injectRuntimeDependencies(agent: agents.Agent, agentId: string): Promise<void> {
-		// Inject the rich_interaction tool for ad-hoc UI in chat integrations.
+	private async injectHostSingletons(agent: agents.Agent, agentId: string): Promise<void> {
 		try {
 			const { createRichInteractionTool } = await import('./integrations/rich-interaction-tool');
 			agent.tool(createRichInteractionTool());
@@ -367,7 +384,6 @@ export class AgentsService {
 			});
 		}
 
-		// Inject checkpoint storage
 		if (!agent.hasCheckpointStorage()) {
 			agent.checkpoint(this.n8nCheckpointStorage);
 		}
@@ -891,7 +907,14 @@ export class AgentsService {
 			memoryFactory: this.getMemoryFactory(),
 		});
 
-		await this.injectRuntimeDependencies(reconstructed, agentEntity.id);
+		await this.injectHostSingletons(reconstructed, agentEntity.id);
+		attachNodeToolsIfEnabled(
+			reconstructed,
+			this.agentsToolsService,
+			agentEntity.projectId,
+			credentialProvider,
+			isNodeToolsEnabled(config.config),
+		);
 
 		return reconstructed;
 	}
