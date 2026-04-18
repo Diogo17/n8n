@@ -14,6 +14,7 @@ import type {
 	SwitchCaseBuilder,
 } from '../../types/base';
 import { isNodeChain, isNodeInstance } from '../../types/base';
+import { assertPlainObject } from '../validation-helpers';
 import { isIfElseBuilder, isSwitchCaseBuilder } from '../node-builders/node-builder';
 
 /**
@@ -343,6 +344,11 @@ export function splitInBatches(
 		| NodeInstance<'n8n-nodes-base.splitInBatches', string, unknown>,
 	branches?: SplitInBatchesBranches,
 ): SplitInBatchesBuilder<unknown> {
+	assertPlainObject(
+		configOrNode,
+		'splitInBatches',
+		'a config object { version, config } or a NodeInstance',
+	);
 	// Named object syntax: splitInBatches(node, { done, each })
 	if (
 		branches !== undefined &&
